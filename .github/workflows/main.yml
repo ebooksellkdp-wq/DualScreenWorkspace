@@ -4,20 +4,14 @@ name: Build Dual Screen APK
 on:
   workflow_dispatch:
   push:
-    paths:
-      - 'DOC-20261225-WA0010.zip'
-      - '.github/workflows/main.yml'
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Java
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
@@ -29,13 +23,34 @@ jobs:
           test -n "$ROOT"
           cp -a "$ROOT"/. .
 
-      - name: Build Android APK
+      - name: Fix Browser Kotlin Errors
         run: |
-          gradle testDebugUnitTest assembleDebug
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/main/java/com/dsw/app/Browser.kt")
+          s = p.read_text()
+
+          s = s.replace(
+              "error = null; url = u",
+              "error = null; this@BrowserState.url = u"
+          )
+          s = s.replace(
+              "{ url = u; onUrl(u) }",
+              "{ this@BrowserState.url = u; onUrl(u) }"
+          )
+          s = s.replace(
+              "{ progress = p }",
+              "{ this@BrowserState.progress = p }"
+          )
+
+          p.write_text(s)
+          PY
+
+      - name: Build APK
+        run: gradle testDebugUnitTest assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: DualScreenWorkspace-APK
           path: app/build/outputs/apk/debug/*.apk
-          
